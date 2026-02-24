@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>知库 - 您的线上读书笔记图书馆</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+        }
+        .serif {
+            font-family: 'Noto Serif SC', serif;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .book-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .book-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.15);
+        }
+        .category-tag {
+            transition: all 0.2s ease;
+        }
+        .category-tag:hover {
+            transform: scale(1.05);
+        }
+        .reader-modal {
+            animation: modalSlide 0.3s ease;
+        }
+        @keyframes modalSlide {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .html-preview {
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.06);
+        }
+        .html-preview iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .upload-zone {
+            border: 3px dashed #cbd5e0;
+            transition: all 0.3s ease;
+        }
+        .upload-zone.dragover {
+            border-color: #667eea;
+            background: rgba(102, 126, 234, 0.05);
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- 导航栏 -->
+    <nav class="glass fixed w-full top-0 z-50 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center gap-3 cursor-pointer" onclick="showView('library')">
+                    <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white text-xl">
+                        <i class="fas fa-book-open"></i>
+                    </div>
+                    <span class="text-2xl font-bold gradient-text serif">知库</span>
+                </div>
+                
+                <div class="hidden md:flex items-center gap-6">
+                    <button onclick="showView('library')" class="nav-btn text-gray-600 hover:text-indigo-600 font-medium transition-colors" data-view="library">
+                        <i class="fas fa-library mr-2"></i>图书馆
+                    </button>
+                    <button onclick="showView('categories')" class="nav-btn text-gray-600 hover:text-indigo-600 font-medium transition-colors" data-view="categories">
+                        <i class="fas fa-folder-tree mr-2"></i>分类
+                    </button>
+                    <button onclick="showView('upload')" class="nav-btn text-gray-600 hover:text-indigo-600 font-medium transition-colors" data-view="upload">
+                        <i class="fas fa-cloud-upload mr-2"></i>上传笔记
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <div class="relative">
+                        <input type="text" id="searchInput" placeholder="搜索书名、作者..." 
+                               class="pl-10 pr-4 py-2 rounded-full bg-gray-100 border-none focus:ring-2 focus:ring-indigo-500 w-64 transition-all">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    </div>
+                    <button onclick="toggleMobileMenu()" class="md:hidden p-2 rounded-lg hover:bg-gray-100">
+                        <i class="fas fa-bars text-xl"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 移动端菜单 -->
+        <div id="mobileMenu" class="hidden md:hidden glass border-t">
+            <div class="px-4 py-3 space-y-2">
+                <button onclick="showView('library')" class="w-full text-left px-4 py-2 rounded-lg hover:bg-indigo-50">
+                    <i class="fas fa-library mr-2"></i>图书馆
+                </button>
+                <button onclick="showView('categories')" class="w-full text-left px-4 py-2 rounded-lg hover:bg-indigo-50">
+                    <i class="fas fa-folder-tree mr-2"></i>分类
+                </button>
+                <button onclick="showView('upload')" class="w-full text-left px-4 py-2 rounded-lg hover:bg-indigo-50">
+                    <i class="fas fa-cloud-upload mr-2"></i>上传笔记
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="pt-20 pb-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        
+        <!-- 图书馆视图 -->
+        <div id="libraryView" class="view-section">
+            <!-- 统计卡片 -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                <div class="glass rounded-2xl p-6 flex items-center gap-4">
+                    <div class="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center text-blue-600 text-xl">
+                        <i class="fas fa-book"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-gray-800" id="totalBooks">0</div>
+                        <div class="text-sm text-gray-500">藏书总数</div>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6 flex items-center gap-4">
+                    <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center text-purple-600 text-xl">
+                        <i class="fas fa-tags"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-gray-800" id="totalCategories">0</div>
+                        <div class="text-sm text-gray-500">分类数量</div>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6 flex items-center gap-4">
+                    <div class="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center text-amber-600 text-xl">
+                        <i class="fas fa-eye"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-gray-800" id="totalViews">1.2k</div>
+                        <div class="text-sm text-gray-500">总阅读次数</div>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6 flex items-center gap-4">
+                    <div class="w-12 h-12 bg-emerald-100 rounded-xl flex items-center justify-center text-emerald-600 text-xl">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-gray-800" id="recentAdd">3</div>
+                        <div class="text-sm text-gray-500">本周新增</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 筛选栏 -->
+            <div class="flex flex-wrap items-center gap-3 mb-6">
+                <span class="text-gray-600 font-medium">快速筛选：</span>
+                <button onclick="filterBooks('all')" class="category-tag px-4 py-2 rounded-full bg-indigo-600 text-white text-sm font-medium shadow-md">
+                    全部
+                </button>
+                <button onclick="filterBooks('psychology')" class="category-tag px-4 py-2 rounded-full bg-white text-gray-700 text-sm font-medium shadow-sm hover:shadow-md">
+                    心理学
+                </button>
+                <button onclick="filterBooks('business')" class="category-tag px-4 py-2 rounded-full bg-white text-gray-700 text-sm font-medium shadow-sm hover:shadow-md">
+                    商业管理
+                </button>
+                <button onclick="filterBooks('philosophy')" class="category-tag px-4 py-2 rounded-full bg-white text-gray-700 text-sm font-medium shadow-sm hover:shadow-md">
+                    哲学思考
+                </button>
+                <button onclick="filterBooks('productivity')" class="category-tag px-4 py-2 rounded-full bg-white text-gray-700 text-sm font-medium shadow-sm hover:shadow-md">
+                    个人成长
+                </button>
+            </div>
+
+            <!-- 书籍网格 -->
+            <div id="booksGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <!-- 动态生成 -->
+            </div>
+
+            <!-- 空状态 -->
+            <div id="emptyState" class="hidden text-center py-20">
+                <div class="w-24 h-24 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl text-gray-400">
+                    <i class="fas fa-inbox"></i>
+                </div>
+                <h3 class="text-xl font-semibold text-gray-600 mb-2">暂无读书笔记</h3>
+                <p class="text-gray-500 mb-4">上传您的第一篇HTML读书笔记吧</p>
+                <button onclick="showView('upload')" class="px-6 py-3 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 transition-colors">
+                    立即上传
+                </button>
+            </div>
+        </div>
+
+        <!-- 分类视图 -->
+        <div id="categoriesView" class="view-section hidden">
+            <h2 class="text-3xl font-bold serif mb-8 gradient-text">分类整理</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="categoriesGrid">
+                <!-- 动态生成分类卡片 -->
+            </div>
+        </div>
+
+        <!-- 上传视图 -->
+        <div id="uploadView" class="view-section hidden">
+            <div class="max-w-3xl mx-auto">
+                <h2 class="text-3xl font-bold serif mb-8 gradient-text text-center">上传读书笔记</h2>
+                
+                <div class="glass rounded-3xl p-8 shadow-xl">
+                    <form id="uploadForm" onsubmit="handleUpload(event)">
+                        <!-- 文件上传区 -->
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">HTML文件</label>
+                            <div id="dropZone" class="upload-zone rounded-2xl p-8 text-center cursor-pointer" onclick="document.getElementById('fileInput').click()">
+                                <input type="file" id="fileInput" accept=".html,.htm" class="hidden" onchange="handleFileSelect(event)">
+                                <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-3"></i>
+                                <p class="text-gray-600 font-medium">点击或拖拽上传HTML文件</p>
+                                <p class="text-sm text-gray-400 mt-1">支持 .html, .htm 格式</p>
+                                <div id="filePreview" class="hidden mt-4 p-3 bg-indigo-50 rounded-lg text-indigo-700 text-sm"></div>
+                            </div>
+                        </div>
+
+                        <!-- 书籍信息 -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">书名 *</label>
+                                <input type="text" id="bookTitle" required 
+                                       class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                       placeholder="例如：影响力">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">作者 *</label>
+                                <input type="text" id="bookAuthor" required 
+                                       class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                       placeholder="例如：罗伯特·西奥迪尼">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">分类 *</label>
+                                <select id="bookCategory" required 
+                                        class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                                    <option value="">选择分类</option>
+                                    <option value="psychology">心理学</option>
+                                    <option value="business">商业管理</option>
+                                    <option value="philosophy">哲学思考</option>
+                                    <option value="productivity">个人成长</option>
+                                    <option value="technology">技术编程</option>
+                                    <option value="literature">文学小说</option>
+                                    <option value="other">其他</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">标签（用逗号分隔）</label>
+                                <input type="text" id="bookTags" 
+                                       class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                       placeholder="例如：思维模型, 认知升级, 社会心理学">
+                            </div>
+                        </div>
+
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">简介</label>
+                            <textarea id="bookDesc" rows="3" 
+                                      class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                      placeholder="简短介绍这本书的核心价值和您的阅读收获..."></textarea>
+                        </div>
+
+                        <!-- 封面选择 -->
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">封面颜色</label>
+                            <div class="flex gap-3 flex-wrap">
+                                <button type="button" onclick="selectColor('indigo')" class="color-btn w-10 h-10 rounded-full bg-indigo-500 ring-2 ring-offset-2 ring-indigo-500"></button>
+                                <button type="button" onclick="selectColor('purple')" class="color-btn w-10 h-10 rounded-full bg-purple-500"></button>
+                                <button type="button" onclick="selectColor('blue')" class="color-btn w-10 h-10 rounded-full bg-blue-500"></button>
+                                <button type="button" onclick="selectColor('emerald')" class="color-btn w-10 h-10 rounded-full bg-emerald-500"></button>
+                                <button type="button" onclick="selectColor('amber')" class="color-btn w-10 h-10 rounded-full bg-amber-500"></button>
+                                <button type="button" onclick="selectColor('rose')" class="color-btn w-10 h-10 rounded-full bg-rose-500"></button>
+                            </div>
+                            <input type="hidden" id="bookColor" value="indigo">
+                        </div>
+
+                        <div class="flex gap-4">
+                            <button type="submit" class="flex-1 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all transform hover:scale-[1.02]">
+                                <i class="fas fa-upload mr-2"></i>确认上传
+                            </button>
+                            <button type="button" onclick="showView('library')" class="px-8 py-4 bg-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-300 transition-colors">
+                                取消
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 阅读器模态框 -->
+    <div id="readerModal" class="fixed inset-0 z-[100] hidden">
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeReader()"></div>
+        <div class="absolute inset-4 md:inset-8 bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col reader-modal">
+            <!-- 阅读器头部 -->
+            <div class="flex items-center justify-between px-6 py-4 border-b bg-gray-50">
+                <div class="flex items-center gap-4">
+                    <h3 id="readerTitle" class="text-xl font-bold text-gray-800 serif">书名</h3>
+                    <span id="readerAuthor" class="text-sm text-gray-500">作者</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleFullscreen()" class="p-2 rounded-lg hover:bg-gray-200 text-gray-600" title="全屏">
+                        <i class="fas fa-expand"></i>
+                    </button>
+                    <button onclick="downloadBook()" class="p-2 rounded-lg hover:bg-gray-200 text-gray-600" title="下载">
+                        <i class="fas fa-download"></i>
+                    </button>
+                    <button onclick="closeReader()" class="p-2 rounded-lg hover:bg-red-100 text-red-600" title="关闭">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 阅读器内容 -->
+            <div class="flex-1 overflow-hidden relative">
+                <iframe id="readerFrame" class="w-full h-full border-none"></iframe>
+            </div>
+            
+            <!-- 阅读器底部 -->
+            <div class="px-6 py-3 border-t bg-gray-50 flex items-center justify-between text-sm text-gray-500">
+                <div class="flex items-center gap-4">
+                    <span id="readerCategory" class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-700">分类</span>
+                    <span id="readerDate">上传日期</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-eye"></i>
+                    <span id="readerViews">0 次阅读</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 分类详情模态框 -->
+    <div id="categoryModal" class="fixed inset-0 z-[100] hidden">
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeCategoryModal()"></div>
+        <div class="absolute inset-x-4 top-20 bottom-20 md:inset-x-20 md:top-24 md:bottom-24 bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col reader-modal">
+            <div class="flex items-center justify-between px-6 py-4 border-b bg-gradient-to-r from-indigo-600 to-purple-600 text-white">
+                <h3 id="categoryModalTitle" class="text-2xl font-bold serif">分类名称</h3>
+                <button onclick="closeCategoryModal()" class="p-2 rounded-lg hover:bg-white/20">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6">
+                <div id="categoryBooksGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- 动态生成 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 提示消息 -->
+    <div id="toast" class="fixed bottom-8 right-8 bg-gray-800 text-white px-6 py-3 rounded-xl shadow-2xl transform translate-y-20 opacity-0 transition-all duration-300 z-[200]">
+        <span id="toastMessage">操作成功</span>
+    </div>
+
+    <script>
+        // 数据存储（使用localStorage模拟数据库）
+        let books = JSON.parse(localStorage.getItem('zhiku_books')) || [
+            {
+                id: 1,
+                title: '影响力',
+                author: '罗伯特·西奥迪尼',
+                category: 'psychology',
+                categoryName: '心理学',
+                tags: ['思维模型', '社会心理学', '认知防御'],
+                desc: '六大心理武器认知防御系统，掌握触发器的人掌握自由权。',
+                color: 'amber',
+                date: '2024-01-15',
+                views: 342,
+                htmlContent: '<!DOCTYPE html><html><head><style>body{font-family:system-ui;padding:40px;max-width:800px;margin:0 auto;line-height:1.8;color:#333}h1{color:#d97706;border-bottom:3px solid #f59e0b;padding-bottom:10px}h2{color:#b45309;margin-top:30px}.principle{background:#fff7ed;border-left:4px solid #f59e0b;padding:15px;margin:15px 0;border-radius:0 8px 8px 0}</style></head><body><h1>影响力</h1><h2>六大心理武器</h2><div class="principle"><h3>1. 互惠原则</h3><p>给予→亏欠→回报的心理债务循环</p></div><div class="principle"><h3>2. 承诺一致</h3><p>一旦承诺，自我形象绑架必须一致</p></div><div class="principle"><h3>3. 社会认同</h3><p>不确定时，模仿他人是默认安全模式</p></div><div class="principle"><h3>4. 喜好</h3><p>相似性+赞美+接触=信任加速器</p></div><div class="principle"><h3>5. 权威</h3><p>头衔、制服、徽章触发服从本能</p></div><div class="principle"><h3>6. 稀缺</h3><p>失去的恐惧 > 获得的快乐（2.5倍）</p></div><blockquote style="background:#fef3c7;padding:20px;border-radius:8px;margin-top:30px;font-style:italic">"掌握触发器的人掌握选择权，识别触发器的人掌握自由权。"</blockquote></body></html>'
+            },
+            {
+                id: 2,
+                title: '原则',
+                author: '瑞·达利欧',
+                category: 'business',
+                categoryName: '商业管理',
+                tags: ['系统化', '极度透明', '创意择优'],
+                desc: '生活、管理、经商和投资都可以像机器一样被系统化为原则。',
+                color: 'indigo',
+                date: '2024-01-10',
+                views: 256,
+                htmlContent: '<!DOCTYPE html><html><head><style>body{font-family:system-ui;padding:40px;max-width:800px;margin:0 auto;line-height:1.8;color:#333}h1{color:#4f46e5;border-bottom:3px solid #6366f1;padding-bottom:10px}h2{color:#4338ca;margin-top:30px}.step{background:#eef2ff;border-left:4px solid #6366f1;padding:15px;margin:15px 0;border-radius:0 8px 8px 0}</style></head><body><h1>原则</h1><h2>五步流程实现人生愿望</h2><div class="step"><strong>1.</strong> 明确目标</div><div class="step"><strong>2.</strong> 识别问题</div><div class="step"><strong>3.</strong> 诊断根源</div><div class="step"><strong>4.</strong> 设计方案</div><div class="step"><strong>5.</strong> 践行方案</div><blockquote style="background:#e0e7ff;padding:20px;border-radius:8px;margin-top:30px;font-style:italic">"痛苦 + 反思 = 进步"</blockquote></body></html>'
+            },
+            {
+                id: 3,
+                title: '思考，快与慢',
+                author: '丹尼尔·卡尼曼',
+                category: 'psychology',
+                categoryName: '心理学',
+                tags: ['行为经济学', '认知偏差', '双系统理论'],
+                desc: '系统1（直觉）与系统2（理性）的思维博弈。',
+                color: 'blue',
+                date: '2024-01-08',
+                views: 189,
+                htmlContent: '<!DOCTYPE html><html><head><style>body{font-family:system-ui;padding:40px;max-width:800px;margin:0 auto;line-height:1.8;color:#333}h1{color:#2563eb;border-bottom:3px solid #3b82f6;padding-bottom:10px}.system{background:#eff6ff;border-left:4px solid #3b82f6;padding:15px;margin:15px 0;border-radius:0 8px 8px 0}</style></head><body><h1>思考，快与慢</h1><div class="system"><h3>系统1：直觉思维</h3><p>快速、自动、情绪化</p></div><div class="system"><h3>系统2：理性思维</h3><p>缓慢、努力、逻辑化</p></div></body></html>'
+            }
+        ];
+
+        // 分类配置
+        const categories = {
+            psychology: { name: '心理学', icon: 'brain', color: 'bg-purple-100 text-purple-700', desc: '探索心智运作规律，提升认知能力' },
+            business: { name: '商业管理', icon: 'briefcase', color: 'bg-blue-100 text-blue-700', desc: '企业经营、领导力与决策科学' },
+            philosophy: { name: '哲学思考', icon: 'compass', color: 'bg-amber-100 text-amber-700', desc: '生命意义、价值判断与思维框架' },
+            productivity: { name: '个人成长', icon: 'rocket', color: 'bg-emerald-100 text-emerald-700', desc: '效率提升、习惯养成与目标管理' },
+            technology: { name: '技术编程', icon: 'code', color: 'bg-indigo-100 text-indigo-700', desc: '编程语言、系统架构与技术创新' },
+            literature: { name: '文学小说', icon: 'book', color: 'bg-rose-100 text-rose-700', desc: '经典文学、现代小说与创意写作' },
+            other: { name: '其他', icon: 'folder', color: 'bg-gray-100 text-gray-700', desc: '跨学科知识与 miscellaneous' }
+        };
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            renderBooks();
+            renderCategories();
+            updateStats();
+            setupDragAndDrop();
+            setupSearch();
+        });
+
+        // 视图切换
+        function showView(viewName) {
+            // 隐藏所有视图
+            document.querySelectorAll('.view-section').forEach(v => v.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(b => {
+                b.classList.remove('text-indigo-600', 'bg-indigo-50');
+                b.classList.add('text-gray-600');
+            });
+
+            // 显示目标视图
+            document.getElementById(viewName + 'View').classList.remove('hidden');
+            
+            // 更新导航状态
+            const activeBtn = document.querySelector(`[data-view="${viewName}"]`);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-gray-600');
+                activeBtn.classList.add('text-indigo-600');
+            }
+
+            // 关闭移动端菜单
+            document.getElementById('mobileMenu').classList.add('hidden');
+
+            // 更新统计
+            if (viewName === 'library') updateStats();
+        }
+
+        // 渲染书籍列表
+        function renderBooks(filter = 'all') {
+            const grid = document.getElementById('booksGrid');
+            const emptyState = document.getElementById('emptyState');
+            
+            let filteredBooks = filter === 'all' ? books : books.filter(b => b.category === filter);
+            
+            if (filteredBooks.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            
+            emptyState.classList.add('hidden');
+            
+            grid.innerHTML = filteredBooks.map(book => `
+                <div class="book-card glass rounded-2xl overflow-hidden cursor-pointer group" onclick="openReader(${book.id})">
+                    <div class="h-48 bg-gradient-to-br from-${book.color}-400 to-${book.color}-600 flex items-center justify-center text-white relative overflow-hidden">
+                        <div class="absolute inset-0 bg-black/10"></div>
+                        <div class="absolute top-4 right-4 opacity-20">
+                            <i class="fas fa-book text-6xl"></i>
+                        </div>
+                        <div class="text-center relative z-10 px-4">
+                            <h3 class="text-2xl font-bold serif mb-2 line-clamp-2">${book.title}</h3>
+                            <p class="text-sm opacity-90">${book.author}</p>
+                        </div>
+                        <div class="absolute bottom-0 left-0 right-0 h-1/3 bg-gradient-to-t from-black/30 to-transparent"></div>
+                    </div>
+                    <div class="p-5">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="px-3 py-1 rounded-full text-xs font-medium ${categories[book.category].color}">
+                                ${book.categoryName}
+                            </span>
+                            <span class="text-xs text-gray-400 flex items-center gap-1">
+                                <i class="fas fa-eye"></i> ${book.views}
+                            </span>
+                        </div>
+                        <p class="text-gray-600 text-sm line-clamp-2 mb-4">${book.desc}</p>
+                        <div class="flex flex-wrap gap-2">
+                            ${book.tags.map(tag => `<span class="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">#${tag}</span>`).join('')}
+                        </div>
+                        <div class="mt-4 pt-4 border-t flex items-center justify-between text-sm text-gray-400">
+                            <span>${book.date}</span>
+                            <span class="group-hover:text-indigo-600 transition-colors">点击阅读 <i class="fas fa-arrow-right ml-1"></i></span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 渲染分类
+        function renderCategories() {
+            const grid = document.getElementById('categoriesGrid');
+            const categoryStats = {};
+            
+            books.forEach(b => {
+                categoryStats[b.category] = (categoryStats[b.category] || 0) + 1;
+            });
+
+            grid.innerHTML = Object.entries(categories).map(([key, cat]) => {
+                const count = categoryStats[key] || 0;
+                return `
+                    <div class="glass rounded-2xl p-6 cursor-pointer hover:shadow-lg transition-all" onclick="showCategoryDetail('${key}')">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="w-14 h-14 rounded-2xl ${cat.color} flex items-center justify-center text-2xl">
+                                <i class="fas fa-${cat.icon}"></i>
+                            </div>
+                            <span class="text-3xl font-bold text-gray-800">${count}</span>
+                        </div>
+                        <h3 class="text-xl font-bold text-gray-800 mb-2">${cat.name}</h3>
+                        <p class="text-gray-600 text-sm mb-4">${cat.desc}</p>
+                        <div class="flex items-center text-indigo-600 text-sm font-medium">
+                            查看全部 <i class="fas fa-arrow-right ml-2"></i>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 显示分类详情
+        function showCategoryDetail(categoryKey) {
+            const cat = categories[categoryKey];
+            const catBooks = books.filter(b => b.category === categoryKey);
+            
+            document.getElementById('categoryModalTitle').textContent = cat.name;
+            
+            const grid = document.getElementById('categoryBooksGrid');
+            if (catBooks.length === 0) {
+                grid.innerHTML = '<div class="col-span-3 text-center py-12 text-gray-500">该分类暂无书籍</div>';
+            } else {
+                grid.innerHTML = catBooks.map(book => `
+                    <div class="glass rounded-xl overflow-hidden cursor-pointer hover:shadow-lg transition-all" onclick="openReader(${book.id}); closeCategoryModal();">
+                        <div class="h-32 bg-gradient-to-br from-${book.color}-400 to-${book.color}-600 flex items-center justify-center text-white">
+                            <h4 class="text-lg font-bold serif px-4 text-center">${book.title}</h4>
+                        </div>
+                        <div class="p-4">
+                            <p class="text-sm text-gray-600 line-clamp-2">${book.desc}</p>
+                            <div class="mt-3 flex items-center justify-between text-xs text-gray-400">
+                                <span>${book.date}</span>
+                                <span><i class="fas fa-eye"></i> ${book.views}</span>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+            
+            document.getElementById('categoryModal').classList.remove('hidden');
+        }
+
+        function closeCategoryModal() {
+            document.getElementById('categoryModal').classList.add('hidden');
+        }
+
+        // 筛选书籍
+        function filterBooks(category) {
+            // 更新按钮状态
+            document.querySelectorAll('.category-tag').forEach(btn => {
+                if (btn.textContent.includes(category === 'all' ? '全部' : categories[category]?.name)) {
+                    btn.classList.remove('bg-white', 'text-gray-700');
+                    btn.classList.add('bg-indigo-600', 'text-white');
+                } else {
+                    btn.classList.remove('bg-indigo-600', 'text-white');
+                    btn.classList.add('bg-white', 'text-gray-700');
+                }
+            });
+            
+            renderBooks(category);
+        }
+
+        // 打开阅读器
+        function openReader(bookId) {
+            const book = books.find(b => b.id === bookId);
+            if (!book) return;
+
+            // 更新阅读量
+            book.views++;
+            saveBooks();
+            updateStats();
+
+            // 填充阅读器
+            document.getElementById('readerTitle').textContent = book.title;
+            document.getElementById('readerAuthor').textContent = book.author;
+            document.getElementById('readerCategory').textContent = book.categoryName;
+            document.getElementById('readerCategory').className = `px-3 py-1 rounded-full text-sm ${categories[book.category].color}`;
+            document.getElementById('readerDate').textContent = book.date;
+            document.getElementById('readerViews').textContent = `${book.views} 次阅读`;
+
+            // 加载HTML内容
+            const frame = document.getElementById('readerFrame');
+            frame.srcdoc = book.htmlContent;
+
+            // 显示模态框
+            document.getElementById('readerModal').classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeReader() {
+            document.getElementById('readerModal').classList.add('hidden');
+            document.getElementById('readerFrame').srcdoc = '';
+            document.body.style.overflow = '';
+        }
+
+        // 文件上传处理
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'), false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
+            });
+
+            dropZone.addEventListener('drop', handleDrop, false);
+        }
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            handleFiles(files);
+        }
+
+        function handleFileSelect(e) {
+            handleFiles(e.target.files);
+        }
+
+        let selectedFile = null;
+
+        function handleFiles(files) {
+            if (files.length > 0) {
+                selectedFile = files[0];
+                if (selectedFile.name.endsWith('.html') || selectedFile.name.endsWith('.htm')) {
+                    document.getElementById('filePreview').textContent = `已选择: ${selectedFile.name} (${(selectedFile.size/1024).toFixed(1)} KB)`;
+                    document.getElementById('filePreview').classList.remove('hidden');
+                    
+                    // 尝试从文件名提取书名
+                    const fileName = selectedFile.name.replace(/\.html?$/i, '');
+                    if (!document.getElementById('bookTitle').value) {
+                        document.getElementById('bookTitle').value = fileName;
+                    }
+                } else {
+                    showToast('请选择HTML格式的文件');
+                }
+            }
+        }
+
+        function selectColor(color) {
+            document.querySelectorAll('.color-btn').forEach(btn => {
+                btn.classList.remove('ring-2', 'ring-offset-2');
+            });
+            event.target.classList.add('ring-2', 'ring-offset-2');
+            document.getElementById('bookColor').value = color;
+        }
+
+        // 处理上传
+        async function handleUpload(e) {
+            e.preventDefault();
+            
+            if (!selectedFile) {
+                showToast('请选择HTML文件');
+                return;
+            }
+
+            // 读取文件内容
+            const htmlContent = await selectedFile.text();
+            
+            const newBook = {
+                id: Date.now(),
+                title: document.getElementById('bookTitle').value,
+                author: document.getElementById('bookAuthor').value,
+                category: document.getElementById('bookCategory').value,
+                categoryName: categories[document.getElementById('bookCategory').value].name,
+                tags: document.getElementById('bookTags').value.split(',').map(t => t.trim()).filter(t => t),
+                desc: document.getElementById('bookDesc').value || '暂无简介',
+                color: document.getElementById('bookColor').value,
+                date: new Date().toISOString().split('T')[0],
+                views: 0,
+                htmlContent: htmlContent
+            };
+
+            books.unshift(newBook);
+            saveBooks();
+            
+            showToast('上传成功！');
+            document.getElementById('uploadForm').reset();
+            document.getElementById('filePreview').classList.add('hidden');
+            selectedFile = null;
+            
+            setTimeout(() => showView('library'), 1000);
+        }
+
+        // 搜索功能
+        function setupSearch() {
+            const searchInput = document.getElementById('searchInput');
+            searchInput.addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase();
+                if (!term) {
+                    renderBooks();
+                    return;
+                }
+                
+                const filtered = books.filter(b => 
+                    b.title.toLowerCase().includes(term) || 
+                    b.author.toLowerCase().includes(term) ||
+                    b.tags.some(t => t.toLowerCase().includes(term))
+                );
+                
+                renderSearchResults(filtered);
+            });
+        }
+
+        function renderSearchResults(results) {
+            const grid = document.getElementById('booksGrid');
+            const emptyState = document.getElementById('emptyState');
+            
+            if (results.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                emptyState.querySelector('h3').textContent = '未找到相关书籍';
+                return;
+            }
+            
+            emptyState.classList.add('hidden');
+            
+            grid.innerHTML = results.map(book => `
+                <div class="book-card glass rounded-2xl overflow-hidden cursor-pointer group" onclick="openReader(${book.id})">
+                    <div class="h-48 bg-gradient-to-br from-${book.color}-400 to-${book.color}-600 flex items-center justify-center text-white relative overflow-hidden">
+                        <div class="absolute inset-0 bg-black/10"></div>
+                        <div class="text-center relative z-10 px-4">
+                            <h3 class="text-2xl font-bold serif mb-2 line-clamp-2">${book.title}</h3>
+                            <p class="text-sm opacity-90">${book.author}</p>
+                        </div>
+                    </div>
+                    <div class="p-5">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="px-3 py-1 rounded-full text-xs font-medium ${categories[book.category].color}">
+                                ${book.categoryName}
+                            </span>
+                        </div>
+                        <p class="text-gray-600 text-sm line-clamp-2">${book.desc}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 工具函数
+        function saveBooks() {
+            localStorage.setItem('zhiku_books', JSON.stringify(books));
+        }
+
+        function updateStats() {
+            document.getElementById('totalBooks').textContent = books.length;
+            document.getElementById('totalCategories').textContent = Object.keys(categories).length;
+            document.getElementById('recentAdd').textContent = books.filter(b => {
+                const date = new Date(b.date);
+                const weekAgo = new Date();
+                weekAgo.setDate(weekAgo.getDate() - 7);
+                return date > weekAgo;
+            }).length;
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function toggleMobileMenu() {
+            document.getElementById('mobileMenu').classList.toggle('hidden');
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function downloadBook() {
+            const title = document.getElementById('readerTitle').textContent;
+            showToast(`开始下载: ${title}.html`);
+        }
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeReader();
+                closeCategoryModal();
+            }
+        });
+    </script>
+</body>
+</html>
